@@ -1,0 +1,5 @@
+# Olga English Coach — Windows dependencies
+# Install: pip install -r requirements.txt
+
+customtkinter>=5.2.0
+Pillow>=10.0.0
