@@ -1451,6 +1451,11 @@ class EnglishCoachUI:
                 ts.remove_monitor()
         except Exception:
             pass
+        try:
+            if hasattr(self, 'ollama') and self.ollama._we_started_server:
+                self.ollama.stop_server_if_ours()
+        except Exception:
+            pass
         logger.info("Application closed by user")
         try:
             duration = time.time() - self._session_start
@@ -1463,7 +1468,7 @@ class EnglishCoachUI:
 
     def _check_license_and_start(self) -> None:
         """Check license status, then Ollama, then bootstrap.
-        License never blocks the app on this machine."""
+        Trial expiration blocks the app (except developer machine)."""
         lic = self.license
         if lic.is_activated:
             self._check_ollama_and_start()
@@ -1474,10 +1479,52 @@ class EnglishCoachUI:
                 self._append_chat("system",
                     f"⏳ Пробный период: осталось {days} дн. "
                     f"Активируйте лицензию в Настройках.\n\n")
-        else:
-            self._append_chat("system",
-                "💡 Лицензия не активирована, но приложение работает без ограничений.\n\n")
-        self._check_ollama_and_start()
+            self._check_ollama_and_start()
+            return
+        if lic.is_developer:
+            self._check_ollama_and_start()
+            return
+        # Trial expired — block
+        self._show_trial_expired()
+
+    def _show_trial_expired(self) -> None:
+        """Show trial expired dialog — blocks app usage."""
+        win = tk.Toplevel(self.root)
+        win.title("Пробный период окончен")
+        win.geometry("480x360")
+        win.resizable(False, False)
+        win.transient(self.root)
+        win.grab_set()
+        win.configure(bg=BG)
+
+        tk.Label(win, text="⏰", bg=BG, fg=ACCENT, font=("SF Pro Display", 48)).pack(pady=(24, 8))
+        tk.Label(win, text="Пробный период окончен", bg=BG, fg=TEXT_PRIMARY,
+                 font=FONT_HEADING).pack()
+        tk.Label(win, text="7 дней бесплатного использования завершены.\n"
+                           "Активируйте лицензию, чтобы продолжить.",
+                 bg=BG, fg=TEXT_SECONDARY, font=FONT_BODY,
+                 justify="center", wraplength=420).pack(pady=(8, 16))
+
+        mid_label = tk.Label(win, text=f"ID устройства: {self.license._machine_id}",
+                             bg=BG, fg=TEXT_MUTED, font=FONT_SMALL, wraplength=420)
+        mid_label.pack(pady=(0, 8))
+
+        def _copy_mid():
+            self.root.clipboard_clear()
+            self.root.clipboard_append(self.license._machine_id)
+            self.root.update()
+            messagebox.showinfo("Скопировано", "ID устройства скопирован в буфер обмена.\nОтправьте его продавцу для получения ключа.", parent=win)
+
+        make_button(win, "Скопировать ID устройства", _copy_mid).pack(pady=(0, 12))
+
+        def _open_activation():
+            win.destroy()
+            self._show_license_activation()
+
+        btn_frame = tk.Frame(win, bg=BG)
+        btn_frame.pack(fill="x", padx=24, pady=(0, 16))
+        make_button(btn_frame, "Активировать", _open_activation, accent=True).pack(side="right")
+        make_button(btn_frame, "Закрыть", self.root.destroy).pack(side="left")
 
     def _check_ollama_and_start(self) -> None:
         """Check if Ollama is installed; if not, show install dialog.
@@ -3841,7 +3888,7 @@ class EnglishCoachUI:
         """Show license activation dialog from settings."""
         win = tk.Toplevel(self.root)
         win.title("Активация лицензии")
-        win.geometry("460x320")
+        win.geometry("460x380")
         win.resizable(False, False)
         win.transient(self.root)
         win.grab_set()
@@ -3856,7 +3903,8 @@ class EnglishCoachUI:
                      bg=BG, fg=SUCCESS, font=FONT_BODY, justify="center").pack(pady=(8, 16))
             make_button(win, "Закрыть", win.destroy).pack()
             return
-        tk.Label(win, text=f"Пробный период: осталось {info['trial_days_left']} дн.\n"
+        trial_text = f"Пробный период: осталось {info['trial_days_left']} дн.\n" if info['trial_days_left'] > 0 else "Пробный период окончен.\n"
+        tk.Label(win, text=trial_text +
                            "Введите лицензионный ключ для активации.",
                  bg=BG, fg=TEXT_SECONDARY, font=FONT_BODY,
                  justify="center", wraplength=400).pack(pady=(8, 12))
@@ -3867,6 +3915,17 @@ class EnglishCoachUI:
                          justify="center", width=28)
         entry.pack(pady=(0, 8))
         entry.focus_set()
+
+        mid_frame = tk.Frame(win, bg=BG)
+        mid_frame.pack(fill="x", padx=24, pady=(0, 8))
+        tk.Label(mid_frame, text=f"ID: {self.license._machine_id[:24]}...",
+                 bg=BG, fg=TEXT_MUTED, font=FONT_SMALL).pack(side="left")
+        def _copy_mid_act():
+            self.root.clipboard_clear()
+            self.root.clipboard_append(self.license._machine_id)
+            self.root.update()
+            messagebox.showinfo("Скопировано", "ID устройства скопирован.\nОтправьте его продавцу для получения привязанного ключа.", parent=win)
+        make_button(mid_frame, "Копировать ID", _copy_mid_act).pack(side="right")
 
         def _activate():
             key = key_var.get().strip()

@@ -38,6 +38,8 @@ _LICENSE_SIG_SECRET = _get_secret() + b"_sig_v2"
 
 TRIAL_DAYS = 7
 
+_DEVELOPER_MID = "2177DBBC-F0C7-5E16-8346-AE6018334858"
+
 
 def _get_machine_id() -> str:
     """Get a unique machine identifier (hardware UUID)."""
@@ -256,6 +258,10 @@ class LicenseManager:
     @property
     def is_expired(self) -> bool:
         return not self.is_activated and self.trial_days_left <= 0
+
+    @property
+    def is_developer(self) -> bool:
+        return self._machine_id == _DEVELOPER_MID
 
     @property
     def status(self) -> str:

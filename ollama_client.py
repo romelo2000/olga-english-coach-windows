@@ -187,6 +187,21 @@ class OllamaClient:
                 time.sleep(0.5)
         return False, "Ollama не отвечает после перезапуска."
 
+    def stop_server_if_ours(self) -> None:
+        """Stop Ollama server if WE started it. Don't touch external Ollama."""
+        if not self._we_started_server:
+            return
+        if self._server_process and self._server_process.poll() is None:
+            try:
+                self._server_process.terminate()
+                self._server_process.wait(timeout=5)
+            except Exception:
+                try:
+                    self._server_process.kill()
+                except Exception:
+                    pass
+        self._we_started_server = False
+
     def list_models(self) -> list[str]:
         # Return cached models if fresh (5 min TTL)
         if self._models_cache is not None and (time.time() - self._models_cache_time) < 300:
